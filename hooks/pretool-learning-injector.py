@@ -34,8 +34,14 @@ EVENT_NAME = "PreToolUse"
 # Max characters in the injected context to stay lightweight
 MAX_CONTEXT_CHARS = 500
 
-# Max DB results to fetch
-MAX_RESULTS = 3
+# Rows to fetch. Unresolved errors are filtered out afterwards, so fetch extra.
+MAX_RESULTS = 25
+
+# Most hints to inject
+MAX_HINTS = 3
+
+# Written by error-learner.py when an error has no known fix
+NO_SOLUTION_MARKER = "(no confirmed fix yet)"
 
 # Minimum confidence for injection
 MIN_CONFIDENCE = 0.7
@@ -117,11 +123,28 @@ def extract_edit_tags(tool_input: dict) -> list[str]:
     return list(tags)[:10]
 
 
+def extract_fix(line: str) -> str:
+    """Return the fix from an "error → fix" line, or "" when none is recorded.
+
+    error-learner stores failures with no known fix too, and some whose "fix" is
+    only the error repeated. Neither helps the next command.
+    """
+    if NO_SOLUTION_MARKER in line:
+        return ""
+    parts = [p.strip() for p in re.split(r" (?:→|->) ", line)]
+    if len(parts) < 2:
+        return line
+    return parts[-1] if parts[-1] and not parts[0].startswith(parts[-1]) else ""
+
+
 def format_hints(results: list[dict]) -> str:
     """Format DB results as a compact hint string.
 
     Stays within MAX_CONTEXT_CHARS budget.
     """
+    # Lazy, like the import in main(): keeps the early-exit path cheap.
+    from learning_db_v2 import sanitize_for_context
+
     lines = ["[learning-hint] Known patterns for this operation:"]
     chars = len(lines[0])
 
@@ -130,18 +153,16 @@ def format_hints(results: list[dict]) -> str:
         value = sanitize_for_context(r.get("value", ""))
         first_line = value.split("\n")[0]
 
-        # If value has " -> " separator (error -> solution format), use the solution part
-        if " -> " in first_line:
-            summary = first_line.split(" -> ", 1)[1][:120]
-        else:
-            summary = first_line[:120]
+        summary = extract_fix(first_line)[:120]
+        if not summary:
+            continue
 
         category = r.get("category", "")
         error_type = r.get("error_type", "")
         label = error_type or category or r.get("topic", "hint")
 
         line = f"- [{label}]: {summary}"
-        if chars + len(line) + 1 > MAX_CONTEXT_CHARS:
+        if len(lines) > MAX_HINTS or chars + len(line) + 1 > MAX_CONTEXT_CHARS:
             break
         lines.append(line)
         chars += len(line) + 1
@@ -184,7 +205,7 @@ def main():
 
         # Query learning.db for matching patterns via FTS5 full-text search
         # Lazy import to avoid paying cost when early-exiting
-        from learning_db_v2 import sanitize_for_context, search_learnings
+        from learning_db_v2 import search_learnings
 
         query_str = " OR ".join(tags)
         results = search_learnings(

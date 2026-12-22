@@ -83,7 +83,8 @@ CHAIN = [
     ("pretool-classroom-deploy-guard.py", r"Bash"),
     ("pretool-git-stray-ref-detector.py", r"Bash"),
     ("pretool-ref-delete-guard.py", r"Bash"),
-    ("pretool-learning-injector.py", r"Bash|Edit"),
+    # pretool-learning-injector.py unhooked 2026-12-22: 6,531 of 6,572 stored errors
+    # have no fix, so it returned no hint for any common command. Re-add if that changes.
     ("pretool-prompt-injection-scanner.py", r"Write|Edit"),
     ("pretool-config-protection.py", r"Write|Edit"),
     ("pretool-file-backup.py", r"Edit"),

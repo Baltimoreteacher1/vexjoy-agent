@@ -27,7 +27,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent / "lib"))
 
 from hook_utils import context_output, empty_output
-from learning_db_v2 import get_stats, query_learnings, sanitize_for_context
+from learning_db_v2 import sanitize_for_context
 
 EVENT_NAME = "SessionStart"
 
@@ -150,36 +150,6 @@ def main():
         dream_notice = surface_dream_report()
         if dream_notice:
             context_parts.append(dream_notice)
-
-        # Get high-confidence learnings from learning.db
-        learnings = query_learnings(
-            category="error",
-            min_confidence=0.7,
-            project_path=cwd,
-            limit=10,
-        )
-
-        if learnings:
-            lines = []
-            lines.append(f"[learned-context] Loaded {len(learnings)} high-confidence patterns")
-
-            # Group by error type
-            by_type = {}
-            for p in learnings:
-                et = p.get("error_type") or p.get("topic", "unknown")
-                by_type[et] = by_type.get(et, 0) + 1
-
-            type_summary = ", ".join(f"{et}({count})" for et, count in sorted(by_type.items()))
-            lines.append(f"[learned-context] Types: {type_summary}")
-
-            # Show stats
-            stats = get_stats()
-            total = stats.get("total_learnings", 0)
-            if total > 0:
-                high_conf = stats.get("high_confidence", 0)
-                lines.append(f"[learned-context] {high_conf}/{total} patterns at high confidence")
-
-            context_parts.append("\n".join(lines))
 
         if context_parts:
             context_output(EVENT_NAME, "\n\n".join(context_parts)).print_and_exit()

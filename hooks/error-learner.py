@@ -130,8 +130,10 @@ def process_automatic_feedback(current_error: str | None) -> None:
         status = "✗"
 
     if new_confidence > 0:
-        print(f"[auto-feedback] {status} {feedback['reason']}")
-        print(f"[auto-feedback] confidence → {new_confidence:.2f}")
+        # stderr under debug only: on stdout this entered the model's context after
+        # tool calls and said nothing it could act on.
+        if os.environ.get("CLAUDE_HOOKS_DEBUG"):
+            print(f"[auto-feedback] {status} {feedback['reason']} -> {new_confidence:.2f}", file=sys.stderr)
 
 
 def normalize_result(event: dict) -> tuple[str | None, str]:
